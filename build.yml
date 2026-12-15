@@ -1,0 +1,54 @@
+name: Build KothaCall APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Unzip project (if uploaded as zip)
+        run: |
+          if [ -f kothacall-project.zip ]; then
+            unzip -o kothacall-project.zip
+          fi
+          ls -la
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Prepare APK file
+        run: cp app/build/outputs/apk/debug/app-debug.apk kothacall.apk
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kothacall-apk
+          path: kothacall.apk
+
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: KothaCall v1.0.0
+          body: |
+            KothaCall v1.0.0 — free internet voice + video calls.
+            Download kothacall.apk below and install it on your Android phone.
+          files: kothacall.apk
