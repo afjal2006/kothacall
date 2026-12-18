@@ -1,0 +1,77 @@
+name: Build KothaCall APK v6
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Unzip KothaCall v2 project
+        run: |
+          # Only the v6 archive is accepted. Phones rename duplicate
+          # downloads to "kothacall-project-v6 (1).zip", "(2)", etc., so
+          # those variants of the v6 name are accepted too (newest first).
+          # The old zip is NEVER used as a fallback: if no v6 archive
+          # is present, fail loudly instead of building the wrong code.
+          FOUND=""
+          for z in "kothacall-project-v6 (3).zip" "kothacall-project-v6 (2).zip" "kothacall-project-v6 (1).zip" "kothacall-project-v6.zip"; do
+            if [ -f "$z" ]; then
+              FOUND="$z"
+              break
+            fi
+          done
+          if [ -z "$FOUND" ]; then
+            echo "::error::kothacall-project-v6.zip not found in the repository root. Upload it first, then run this workflow again. The old v1 zip is not used."
+            ls -la
+            exit 1
+          fi
+          echo "Unzipping $FOUND"
+          unzip -o "$FOUND"
+          ls -la
+          # Safety check: the unzipped project must really be version 2.0.4.
+          if ! grep -q 'versionName = "2.0.4"' app/build.gradle.kts; then
+            echo "::error::Unzipped project is not KothaCall 2.0.4. Stopping so the wrong code is not built."
+            exit 1
+          fi
+          echo "Version check OK: KothaCall 2.0.4"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Prepare APK file
+        run: cp app/build/outputs/apk/debug/app-debug.apk kothacall.apk
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kothacall-apk-v6
+          path: kothacall.apk
+
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0.4
+          name: KothaCall v2.0.4
+          body: |
+            KothaCall v2.0.4 — free internet voice + video calls and text messages.
+            Every user gets their own ID code. Add a friend's ID, then tap 💬 to message, 📞 for a voice call, or 🎥 for a video call.
+            Download kothacall.apk below and install it on your Android phone.
+          files: kothacall.apk
